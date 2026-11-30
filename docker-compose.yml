@@ -1,0 +1,106 @@
+version: "3.8"
+
+services:
+  # ==========================================
+  # 1. PostgreSQL Relational Database Service
+  # ==========================================
+  db:
+    image: postgres:16-alpine
+    container_name: skillgraph-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-skillgraph_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-skillgraph_password}
+      POSTGRES_DB: ${POSTGRES_DB:-skillgraph_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-skillgraph_user} -d ${POSTGRES_DB:-skillgraph_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - skillgraph-network
+
+  # ==========================================
+  # 2. FastAPI Backend & ML Processing Service
+  # ==========================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: skillgraph-backend
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DEBUG: ${DEBUG:-false}
+      PROJECT_NAME: "SkillGraph AI"
+      SECRET_KEY: ${SECRET_KEY:-change-this-to-a-cryptographically-secure-random-key-in-production-min-32-chars}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-skillgraph_user}:${POSTGRES_PASSWORD:-skillgraph_password}@db:5432/${POSTGRES_DB:-skillgraph_db}
+      STORAGE_DIR: storage/resumes
+      MAX_UPLOAD_SIZE_BYTES: ${MAX_UPLOAD_SIZE_BYTES:-10485760}
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost,http://localhost:3000,http://localhost:80}
+      WORKERS: ${WORKERS:-4}
+    volumes:
+      - resume_storage:/app/storage/resumes
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - skillgraph-network
+
+  # ==========================================
+  # 3. React Frontend & Nginx Web Gateway
+  # ==========================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api/v1
+    container_name: skillgraph-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - skillgraph-network
+
+# ==========================================
+# Persistent Volumes
+# ==========================================
+volumes:
+  postgres_data:
+    name: skillgraph-postgres-data
+  resume_storage:
+    name: skillgraph-resume-storage
+
+# ==========================================
+# Isolated Container Network
+# ==========================================
+networks:
+  skillgraph-network:
+    name: skillgraph-network
+    driver: bridge

@@ -1,0 +1,25 @@
+# Docker build context ignore file
+.git
+.gitignore
+.dockerignore
+.pytest_cache
+.coverage
+htmlcov
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.venv
+env/
+venv/
+*.sqlite
+*.sqlite3
+skillgraph.db
+storage/resumes/*
+!storage/resumes/.gitkeep
+node_modules
+frontend/node_modules
+frontend/dist
+.env
+.env.*
+*.log

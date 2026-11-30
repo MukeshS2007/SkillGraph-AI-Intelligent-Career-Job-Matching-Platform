@@ -1,0 +1,133 @@
+name: SkillGraph AI Continuous Integration (CI)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - develop
+  pull_request:
+    branches:
+      - main
+      - master
+      - develop
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ========================================================
+  # Job 1: Backend Testing, Migrations & Linting
+  # ========================================================
+  backend-ci:
+    name: Backend CI (FastAPI + PostgreSQL)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: skillgraph_ci_user
+          POSTGRES_PASSWORD: skillgraph_ci_password
+          POSTGRES_DB: skillgraph_ci_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "backend/requirements.txt"
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt ruff pytest
+
+      - name: Run code linting & syntax verification
+        run: |
+          ruff check backend/app
+
+      - name: Execute Alembic database migrations
+        env:
+          DATABASE_URL: postgresql://skillgraph_ci_user:skillgraph_ci_password@localhost:5432/skillgraph_ci_db
+          ENVIRONMENT: test
+          SECRET_KEY: ci-environment-test-secret-key-minimum-32-chars
+        run: |
+          alembic upgrade head
+
+      - name: Run complete automated pytest suite
+        env:
+          DATABASE_URL: sqlite:///./ci_test.db
+          ENVIRONMENT: test
+          DEBUG: "false"
+          SECRET_KEY: ci-environment-test-secret-key-minimum-32-chars
+        run: |
+          python -m pytest backend/tests -v --maxfail=1
+
+  # ========================================================
+  # Job 2: Frontend Build & Asset Verification
+  # ========================================================
+  frontend-ci:
+    name: Frontend CI (React + Vite + Tailwind)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+          cache-dependency-path: "frontend/package.json"
+
+      - name: Install frontend dependencies
+        run: |
+          npm install
+
+      - name: Build production bundle
+        env:
+          VITE_API_BASE_URL: /api/v1
+          NODE_ENV: production
+        run: |
+          npm run build
+
+      - name: Verify build artifacts
+        run: |
+          test -f dist/index.html || exit 1
+          test -d dist/assets || exit 1
+          echo "Production assets verified successfully."
+
+  # ========================================================
+  # Job 3: Docker Compose Specification Validation
+  # ========================================================
+  docker-validation:
+    name: Docker Configuration Validation
+    runs-on: ubuntu-latest
+    needs: [backend-ci, frontend-ci]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose Configuration
+        run: |
+          docker compose config --quiet
+          echo "docker-compose.yml configuration is syntactically valid."
