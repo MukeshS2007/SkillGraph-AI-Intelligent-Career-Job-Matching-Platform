@@ -1,6 +1,16 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+function resolveApiBaseUrl() {
+  const raw = (import.meta.env.VITE_API_BASE_URL || '/api/v1').trim().replace(/\/+$/, '');
+  if (!raw) return '/api/v1';
+  if (raw.endsWith('/api/v1')) return raw;
+  if (raw.startsWith('http://') || raw.startsWith('https://')) {
+    return `${raw}/api/v1`;
+  }
+  return raw;
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -52,6 +62,9 @@ export function getErrorMessage(error) {
       return data.detail.map((err) => `${err.loc?.slice(-1)[0] || 'Field'}: ${err.msg}`).join(', ');
     }
     if (data.message) return data.message;
+  }
+  if (error.response?.status === 404) {
+    return 'API endpoint not found (404). Ensure the FastAPI backend is running and VITE_API_BASE_URL points to your /api/v1 server.';
   }
   return error.message || 'Network request failed. Please check your connection.';
 }
