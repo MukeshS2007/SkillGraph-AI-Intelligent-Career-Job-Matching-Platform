@@ -1,10 +1,24 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Optional, Dict, Any, List
-from sqlalchemy import Boolean, DateTime, String, Integer, Text, ForeignKey, func, JSON
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.models.match_analysis import MatchAnalysis
+    from app.models.user import User
 
 
 def generate_uuid() -> str:
@@ -12,11 +26,14 @@ def generate_uuid() -> str:
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class Resume(Base):
     __tablename__ = "resumes"
+    __table_args__ = (
+        Index("idx_resumes_user_created", "user_id", "created_at"),
+    )
 
     id: Mapped[str] = mapped_column(
         String(36),
@@ -46,12 +63,12 @@ class Resume(Base):
         Text,
         nullable=False,
     )
-    parsed_skills: Mapped[Dict[str, Any]] = mapped_column(
+    parsed_skills: Mapped[dict[str, Any]] = mapped_column(
         JSON,
         default=dict,
         nullable=False,
     )
-    metadata_json: Mapped[Dict[str, Any]] = mapped_column(
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
         JSON,
         default=dict,
         nullable=False,
@@ -72,7 +89,7 @@ class Resume(Base):
 
     # Relationships
     user: Mapped["User"] = relationship("User", back_populates="resumes")
-    match_analyses: Mapped[List["MatchAnalysis"]] = relationship(
+    match_analyses: Mapped[list["MatchAnalysis"]] = relationship(
         "MatchAnalysis", back_populates="resume", cascade="all, delete-orphan"
     )
 

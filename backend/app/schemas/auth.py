@@ -1,5 +1,6 @@
-from typing import Optional
+
 from pydantic import BaseModel, EmailStr, Field
+
 from app.schemas.user import UserResponse
 
 
@@ -16,11 +17,11 @@ class Token(BaseModel):
 
 
 class TokenPayload(BaseModel):
-    sub: Optional[str] = None
-    email: Optional[str] = None
-    exp: Optional[int] = None
-    iat: Optional[int] = None
-    type: Optional[str] = None
+    sub: str | None = None
+    email: str | None = None
+    exp: int | None = None
+    iat: int | None = None
+    type: str | None = None
 
 
 class MessageResponse(BaseModel):

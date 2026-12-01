@@ -1,15 +1,15 @@
 from datetime import datetime
-from typing import Dict, List, Any, Optional
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
 class CategorizedSkills(BaseModel):
-    programming_languages: List[str] = Field(default_factory=list)
-    frameworks: List[str] = Field(default_factory=list)
-    databases: List[str] = Field(default_factory=list)
-    cloud: List[str] = Field(default_factory=list)
-    machine_learning: List[str] = Field(default_factory=list)
-    tools: List[str] = Field(default_factory=list)
+    programming_languages: list[str] = Field(default_factory=list)
+    frameworks: list[str] = Field(default_factory=list)
+    databases: list[str] = Field(default_factory=list)
+    cloud: list[str] = Field(default_factory=list)
+    machine_learning: list[str] = Field(default_factory=list)
+    tools: list[str] = Field(default_factory=list)
 
 
 class ResumeMetadata(BaseModel):
@@ -39,7 +39,7 @@ class ResumeDetailResponse(BaseModel):
     file_size_bytes: int
     metadata: ResumeMetadata
     parsed_skills: CategorizedSkills
-    flat_skills: List[str]
+    flat_skills: list[str]
     raw_text: str
     created_at: datetime
     updated_at: datetime

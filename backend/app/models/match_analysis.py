@@ -1,10 +1,16 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Optional, Dict, Any, List
-from sqlalchemy import Boolean, DateTime, String, Float, ForeignKey, func, JSON, Index
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.models.job_description import JobDescription
+    from app.models.resume import Resume
+    from app.models.user import User
 
 
 def generate_uuid() -> str:
@@ -12,7 +18,7 @@ def generate_uuid() -> str:
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class MatchAnalysis(Base):
@@ -61,22 +67,22 @@ class MatchAnalysis(Base):
         Float,
         nullable=False,
     )
-    matched_skills_json: Mapped[List[Dict[str, Any]]] = mapped_column(
+    matched_skills_json: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON,
         default=list,
         nullable=False,
     )
-    missing_skills_json: Mapped[List[Dict[str, Any]]] = mapped_column(
+    missing_skills_json: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON,
         default=list,
         nullable=False,
     )
-    category_scores_json: Mapped[Dict[str, Any]] = mapped_column(
+    category_scores_json: Mapped[dict[str, Any]] = mapped_column(
         JSON,
         default=dict,
         nullable=False,
     )
-    report_json: Mapped[Dict[str, Any]] = mapped_column(
+    report_json: Mapped[dict[str, Any]] = mapped_column(
         JSON,
         default=dict,
         nullable=False,

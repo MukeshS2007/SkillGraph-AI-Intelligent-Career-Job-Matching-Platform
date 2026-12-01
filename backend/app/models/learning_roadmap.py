@@ -1,10 +1,25 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Optional, Dict, Any, List
-from sqlalchemy import Boolean, DateTime, String, Float, Integer, ForeignKey, func, JSON, Index, Text
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.models.match_analysis import MatchAnalysis
+    from app.models.user import User
 
 
 def generate_uuid() -> str:
@@ -12,7 +27,7 @@ def generate_uuid() -> str:
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class LearningRoadmap(Base):
@@ -95,7 +110,7 @@ class LearningRoadmap(Base):
     # Relationships
     user: Mapped["User"] = relationship("User", back_populates="learning_roadmaps")
     match_analysis: Mapped["MatchAnalysis"] = relationship("MatchAnalysis", foreign_keys=[match_id])
-    milestones: Mapped[List["RoadmapMilestone"]] = relationship(
+    milestones: Mapped[list["RoadmapMilestone"]] = relationship(
         "RoadmapMilestone",
         back_populates="roadmap",
         cascade="all, delete-orphan",
@@ -154,17 +169,17 @@ class RoadmapMilestone(Base):
         Text,
         nullable=False,
     )
-    prerequisites_json: Mapped[List[Dict[str, Any]]] = mapped_column(
+    prerequisites_json: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON,
         default=list,
         nullable=False,
     )
-    resources_json: Mapped[List[Dict[str, Any]]] = mapped_column(
+    resources_json: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON,
         default=list,
         nullable=False,
     )
-    project_json: Mapped[Dict[str, Any]] = mapped_column(
+    project_json: Mapped[dict[str, Any]] = mapped_column(
         JSON,
         default=dict,
         nullable=False,
@@ -197,15 +212,15 @@ class RoadmapMilestone(Base):
     roadmap: Mapped["LearningRoadmap"] = relationship("LearningRoadmap", back_populates="milestones")
 
     @property
-    def prerequisites(self) -> List[Dict[str, Any]]:
+    def prerequisites(self) -> list[dict[str, Any]]:
         return self.prerequisites_json
 
     @property
-    def resources(self) -> List[Dict[str, Any]]:
+    def resources(self) -> list[dict[str, Any]]:
         return self.resources_json
 
     @property
-    def project(self) -> Dict[str, Any]:
+    def project(self) -> dict[str, Any]:
         return self.project_json
 
     def __repr__(self) -> str:

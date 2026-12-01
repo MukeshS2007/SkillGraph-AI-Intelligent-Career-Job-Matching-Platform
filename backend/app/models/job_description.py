@@ -1,10 +1,15 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Optional, Dict, Any, List
-from sqlalchemy import Boolean, DateTime, String, Text, ForeignKey, func, JSON
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.models.match_analysis import MatchAnalysis
+    from app.models.user import User
 
 
 def generate_uuid() -> str:
@@ -12,11 +17,14 @@ def generate_uuid() -> str:
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class JobDescription(Base):
     __tablename__ = "job_descriptions"
+    __table_args__ = (
+        Index("idx_jobs_user_created", "user_id", "created_at"),
+    )
 
     id: Mapped[str] = mapped_column(
         String(36),
@@ -43,7 +51,7 @@ class JobDescription(Base):
         Text,
         nullable=False,
     )
-    required_skills: Mapped[Dict[str, Any]] = mapped_column(
+    required_skills: Mapped[dict[str, Any]] = mapped_column(
         JSON,
         default=dict,
         nullable=False,
@@ -69,7 +77,7 @@ class JobDescription(Base):
 
     # Relationships
     user: Mapped["User"] = relationship("User", back_populates="job_descriptions")
-    match_analyses: Mapped[List["MatchAnalysis"]] = relationship(
+    match_analyses: Mapped[list["MatchAnalysis"]] = relationship(
         "MatchAnalysis", back_populates="job", cascade="all, delete-orphan"
     )
 

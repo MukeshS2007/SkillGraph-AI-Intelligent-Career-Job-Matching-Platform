@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import Badge from '../common/Badge';
 import { CheckCircle2, AlertTriangle, Sparkles, Check } from 'lucide-react';
 
-export default function SkillComparisonTable({
+function SkillComparisonTable({
   matchedSkills = [],
   missingSkills = [],
   bonusSkills = [],
@@ -151,3 +151,5 @@ export default function SkillComparisonTable({
     </div>
   );
 }
+
+export default React.memo(SkillComparisonTable);

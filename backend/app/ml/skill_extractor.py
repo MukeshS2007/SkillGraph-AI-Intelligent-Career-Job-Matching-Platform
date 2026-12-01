@@ -1,7 +1,7 @@
 import os
 import re
 import sys
-from typing import Dict, List, Set, Any, Optional
+from typing import Any
 
 from app.ml.taxonomy import SKILLS_TAXONOMY
 
@@ -13,8 +13,13 @@ if sys.version_info < (3, 14) and os.environ.get("USE_PURE_PYTHON_MATCHER") != "
         import spacy
         from spacy.matcher import PhraseMatcher as SpacyPhraseMatcher
         HAS_SPACY = True
-    except (ImportError, Exception):
+    except (ImportError, OSError, RuntimeError):
         HAS_SPACY = False
+
+
+_PURE_TOKEN_RE = re.compile(r"[\w\+\#\.\/\-]+")
+_STRIP_PUNCT_CHARS = ".,;:!?()[]{}'\""
+_GO_CONTEXT_RE = re.compile(r"\b(Go|Golang|go\s*developer|go\s*programming)\b")
 
 
 class PurePythonPhraseMatcher:
@@ -24,22 +29,22 @@ class PurePythonPhraseMatcher:
     that is immune to operating system native DLL policy restrictions.
     """
     def __init__(self):
-        self.trie: Dict[str, Any] = {}
+        self.trie: dict[str, Any] = {}
         # Characters that can be part of tech terms (e.g., C++, C#, .NET, CI/CD, Node.js)
         self.special_terms = {"c++", "c#", ".net", "ci/cd", "node.js", "next.js", "vue.js", "nest.js", "react.js"}
 
-    def _tokenize(self, text: str) -> List[str]:
+    def _tokenize(self, text: str) -> list[str]:
         # Tokenize while preserving special technical terms with punctuation
         tokens = []
-        for word in re.findall(r"[\w\+\#\.\/\-]+", text.lower()):
-            if word not in self.special_terms:
-                word = word.rstrip(".,;:!?()[]{}'\"")
-                word = word.lstrip(",;:!?()[]{}'\"")
+        special = self.special_terms
+        for word in _PURE_TOKEN_RE.findall(text.lower()):
+            if word not in special:
+                word = word.strip(_STRIP_PUNCT_CHARS)
             if word:
                 tokens.append(word)
         return tokens
 
-    def add(self, match_id: str, phrases: List[str]) -> None:
+    def add(self, match_id: str, phrases: list[str]) -> None:
         for phrase in phrases:
             tokens = self._tokenize(phrase)
             if not tokens:
@@ -53,9 +58,9 @@ class PurePythonPhraseMatcher:
                 node["_matches"] = []
             node["_matches"].append(match_id)
 
-    def match(self, text: str) -> List[str]:
+    def match(self, text: str) -> list[str]:
         tokens = self._tokenize(text)
-        matches: List[str] = []
+        matches: list[str] = []
         n = len(tokens)
 
         for i in range(n):
@@ -73,7 +78,7 @@ class PurePythonPhraseMatcher:
 class TechnicalSkillExtractor:
     def __init__(self):
         self.use_spacy = HAS_SPACY
-        self.pattern_map: Dict[str, Dict[str, str]] = {}
+        self.pattern_map: dict[str, dict[str, str]] = {}
 
         if self.use_spacy:
             self.nlp = spacy.blank("en")
@@ -108,7 +113,7 @@ class TechnicalSkillExtractor:
                     "canonical_name": canonical_name,
                 }
 
-    def extract_skills(self, text: str) -> Dict[str, Any]:
+    def extract_skills(self, text: str) -> dict[str, Any]:
         """
         Parses text and extracts technical skills categorized into 6 groups:
         - programming_languages
@@ -120,13 +125,13 @@ class TechnicalSkillExtractor:
         """
         if not text or not text.strip():
             return {
-                "categories": {cat: [] for cat in SKILLS_TAXONOMY.keys()},
+                "categories": {cat: [] for cat in SKILLS_TAXONOMY},
                 "flat_skills": [],
                 "total_skills_count": 0,
             }
 
-        categorized: Dict[str, Set[str]] = {cat: set() for cat in SKILLS_TAXONOMY.keys()}
-        all_canonical_skills: Set[str] = set()
+        categorized: dict[str, set[str]] = {cat: set() for cat in SKILLS_TAXONOMY}
+        all_canonical_skills: set[str] = set()
 
         if self.use_spacy:
             doc = self.nlp(text)
@@ -144,18 +149,16 @@ class TechnicalSkillExtractor:
             canonical_name = info["canonical_name"]
 
             # Filter out generic word "go" unless capitalized or in Go/Golang programming context
-            if canonical_name == "Go":
-                # Ensure it's not a generic English verb
-                if not re.search(r"\b(Go|Golang|go\s*developer|go\s*programming)\b", text):
-                    continue
+            if canonical_name == "Go" and not _GO_CONTEXT_RE.search(text):
+                continue
 
             categorized[category].add(canonical_name)
             all_canonical_skills.add(canonical_name)
 
-        result_categories: Dict[str, List[str]] = {
-            cat: sorted(list(skills)) for cat, skills in categorized.items()
+        result_categories: dict[str, list[str]] = {
+            cat: sorted(skills) for cat, skills in categorized.items()
         }
-        flat_skills: List[str] = sorted(list(all_canonical_skills))
+        flat_skills: list[str] = sorted(all_canonical_skills)
 
         return {
             "categories": result_categories,

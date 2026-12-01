@@ -1,21 +1,21 @@
 import os
 import uuid
 from pathlib import Path
-from typing import List, Optional, Tuple
+
 from fastapi import HTTPException, status
-from sqlalchemy.orm import Session
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.dependencies import check_resource_ownership
-from app.models.resume import Resume
 from app.ml.pdf_parser import PDFParser
 from app.ml.skill_extractor import skill_extractor
+from app.models.resume import Resume
 from app.schemas.resume import (
-    ResumeSummary,
-    ResumeDetailResponse,
     CategorizedSkills,
+    ResumeDetailResponse,
     ResumeMetadata,
+    ResumeSummary,
 )
 
 
@@ -98,30 +98,46 @@ class ResumeService:
         return resume_record
 
     @staticmethod
-    def get_user_resumes(db: Session, user_id: str) -> List[ResumeSummary]:
+    def get_user_resumes(
+        db: Session,
+        user_id: str,
+        skip: int = 0,
+        limit: int = 20,
+    ) -> list[ResumeSummary]:
         """
-        Fetches all resumes belonging strictly to the authenticated user.
+        Fetches paginated resume summaries belonging strictly to the authenticated user.
+        Uses explicit column projection to avoid loading large raw_text and parsed_skills blobs.
         """
         statement = (
-            select(Resume)
+            select(
+                Resume.id,
+                Resume.user_id,
+                Resume.file_name,
+                Resume.file_size_bytes,
+                Resume.metadata_json,
+                Resume.created_at,
+                Resume.updated_at,
+            )
             .where(Resume.user_id == str(user_id))
             .order_by(Resume.created_at.desc())
+            .offset(skip)
+            .limit(limit)
         )
-        resumes = db.scalars(statement).all()
+        rows = db.execute(statement).all()
 
         summaries = []
-        for r in resumes:
-            meta = r.metadata_json or {}
+        for row in rows:
+            meta = row.metadata_json or {}
             summaries.append(
                 ResumeSummary(
-                    id=r.id,
-                    user_id=r.user_id,
-                    file_name=r.file_name,
-                    file_size_bytes=r.file_size_bytes,
+                    id=row.id,
+                    user_id=row.user_id,
+                    file_name=row.file_name,
+                    file_size_bytes=row.file_size_bytes,
                     total_skills_count=meta.get("total_skills_count", 0),
                     page_count=meta.get("page_count", 1),
-                    created_at=r.created_at,
-                    updated_at=r.updated_at,
+                    created_at=row.created_at,
+                    updated_at=row.updated_at,
                 )
             )
         return summaries
@@ -157,7 +173,7 @@ class ResumeService:
         for cat_list in skills_dict.values():
             if isinstance(cat_list, list):
                 flat.extend(cat_list)
-        flat = sorted(list(set(flat)))
+        flat = sorted(set(flat))
 
         return ResumeDetailResponse(
             id=resume.id,

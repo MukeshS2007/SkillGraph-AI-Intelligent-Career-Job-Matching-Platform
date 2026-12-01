@@ -1,9 +1,17 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Optional, List
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
 from sqlalchemy import Boolean, DateTime, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.models.job_description import JobDescription
+    from app.models.learning_roadmap import LearningRoadmap
+    from app.models.match_analysis import MatchAnalysis
+    from app.models.resume import Resume
 
 
 def generate_uuid() -> str:
@@ -11,7 +19,7 @@ def generate_uuid() -> str:
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class User(Base):
@@ -57,16 +65,16 @@ class User(Base):
     )
 
     # Relationships
-    resumes: Mapped[List["Resume"]] = relationship(
+    resumes: Mapped[list["Resume"]] = relationship(
         "Resume", back_populates="user", cascade="all, delete-orphan"
     )
-    job_descriptions: Mapped[List["JobDescription"]] = relationship(
+    job_descriptions: Mapped[list["JobDescription"]] = relationship(
         "JobDescription", back_populates="user", cascade="all, delete-orphan"
     )
-    match_analyses: Mapped[List["MatchAnalysis"]] = relationship(
+    match_analyses: Mapped[list["MatchAnalysis"]] = relationship(
         "MatchAnalysis", back_populates="user", cascade="all, delete-orphan"
     )
-    learning_roadmaps: Mapped[List["LearningRoadmap"]] = relationship(
+    learning_roadmaps: Mapped[list["LearningRoadmap"]] = relationship(
         "LearningRoadmap", back_populates="user", cascade="all, delete-orphan"
     )
 

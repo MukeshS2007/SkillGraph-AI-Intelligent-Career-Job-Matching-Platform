@@ -1,9 +1,9 @@
-from typing import Dict, List, Set, Tuple, Any, Optional
-from collections import defaultdict, deque
 import heapq
+from collections import defaultdict, deque
+from typing import Any
 
 # Canonical Skill Definitions: Prerequisites, Category, Difficulty, Estimated Hours, and Real Authoritative Resources
-SKILL_METADATA: Dict[str, Dict[str, Any]] = {
+SKILL_METADATA: dict[str, dict[str, Any]] = {
     "Python": {
         "prerequisites": [],
         "category": "programming_languages",
@@ -573,7 +573,7 @@ SKILL_METADATA: Dict[str, Dict[str, Any]] = {
 }
 
 # Category Base Importance Weights
-CATEGORY_IMPORTANCE: Dict[str, int] = {
+CATEGORY_IMPORTANCE: dict[str, int] = {
     "programming_languages": 60,
     "frameworks": 50,
     "databases": 45,
@@ -583,7 +583,7 @@ CATEGORY_IMPORTANCE: Dict[str, int] = {
 }
 
 # Priority Multiplier for Target Job Missing Skills
-PRIORITY_IMPORTANCE: Dict[str, int] = {
+PRIORITY_IMPORTANCE: dict[str, int] = {
     "HIGH": 300,
     "MEDIUM": 200,
     "LOW": 100,
@@ -597,19 +597,23 @@ class SkillGraphEngine:
     milestones using dependency topological sorting and multi-criteria priority ranking.
     """
 
-    def __init__(self, metadata: Optional[Dict[str, Dict[str, Any]]] = None):
+    def __init__(self, metadata: dict[str, dict[str, Any]] | None = None):
         self.metadata = metadata or SKILL_METADATA
+        self._ancestors_cache: dict[str, set[str]] = {}
 
-    def get_prerequisites(self, skill: str) -> List[str]:
+    def get_prerequisites(self, skill: str) -> list[str]:
         """Returns direct prerequisites for a skill, if known."""
         info = self.metadata.get(skill)
         if info:
             return list(info.get("prerequisites", []))
         return []
 
-    def get_all_ancestors(self, skill: str) -> Set[str]:
-        """Returns all transitive prerequisite ancestors for a skill."""
-        ancestors: Set[str] = set()
+    def get_all_ancestors(self, skill: str) -> set[str]:
+        """Returns all transitive prerequisite ancestors for a skill (cached per DAG instance)."""
+        if skill in self._ancestors_cache:
+            return set(self._ancestors_cache[skill])
+
+        ancestors: set[str] = set()
         queue = deque(self.get_prerequisites(skill))
         while queue:
             curr = queue.popleft()
@@ -618,7 +622,8 @@ class SkillGraphEngine:
                 for prereq in self.get_prerequisites(curr):
                     if prereq not in ancestors:
                         queue.append(prereq)
-        return ancestors
+        self._ancestors_cache[skill] = ancestors
+        return set(ancestors)
 
     def compute_importance_score(self, skill: str, priority: str = "MEDIUM") -> int:
         """
@@ -637,10 +642,10 @@ class SkillGraphEngine:
 
     def generate_roadmap(
         self,
-        missing_skills: List[Dict[str, Any]],
-        candidate_skills: Optional[Dict[str, List[str]]] = None,
+        missing_skills: list[dict[str, Any]],
+        candidate_skills: dict[str, list[str]] | None = None,
         target_role: str = "Target Position",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Generates a structured, sequentially ordered learning roadmap for missing skills:
         1. Identifies which prerequisites the candidate already possesses.
@@ -650,15 +655,15 @@ class SkillGraphEngine:
         5. Decorates each milestone with authentic resources, hours, and hands-on project.
         """
         # Collect candidate known skills into a flat canonical set
-        known_skills: Set[str] = set()
+        known_skills: set[str] = set()
         if candidate_skills:
             for cat_list in candidate_skills.values():
                 for s in cat_list:
                     known_skills.add(s)
 
         # Normalize missing skills map {skill_name: priority}
-        target_skills_priority: Dict[str, str] = {}
-        target_skills_category: Dict[str, str] = {}
+        target_skills_priority: dict[str, str] = {}
+        target_skills_category: dict[str, str] = {}
         for item in missing_skills:
             s_name = item.get("skill")
             if not s_name:
@@ -669,7 +674,7 @@ class SkillGraphEngine:
             target_skills_category[s_name] = category
 
         # Identify all skills that need to be learned (target skills + missing ancestors)
-        all_skills_to_learn: Set[str] = set(target_skills_priority.keys())
+        all_skills_to_learn: set[str] = set(target_skills_priority.keys())
         for skill in list(all_skills_to_learn):
             ancestors = self.get_all_ancestors(skill)
             for anc in ancestors:
@@ -700,15 +705,15 @@ class SkillGraphEngine:
         # 2. Highest importance score first
         # 3. Alphabetical tie-breaking (for 100% deterministic reproducibility)
         # In Python heapq is a min-heap, so we push (-importance_score, skill_name)
-        ready_heap: List[Tuple[int, str]] = []
+        ready_heap: list[tuple[int, str]] = []
         for s in all_skills_to_learn:
             if in_degree[s] == 0:
                 score = self.compute_importance_score(s, target_skills_priority.get(s, "MEDIUM"))
                 heapq.heappush(ready_heap, (-score, s))
 
-        ordered_skills: List[str] = []
+        ordered_skills: list[str] = []
         while ready_heap:
-            neg_score, curr = heapq.heappop(ready_heap)
+            _neg_score, curr = heapq.heappop(ready_heap)
             ordered_skills.append(curr)
 
             for nxt in dependents[curr]:
@@ -731,7 +736,7 @@ class SkillGraphEngine:
             ordered_skills.extend(remaining)
 
         # Assemble milestones
-        milestones: List[Dict[str, Any]] = []
+        milestones: list[dict[str, Any]] = []
         total_hours = 0.0
 
         for idx, skill_name in enumerate(ordered_skills, start=1):

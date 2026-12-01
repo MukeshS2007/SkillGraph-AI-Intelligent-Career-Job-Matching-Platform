@@ -1,18 +1,19 @@
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.db.session import get_db
 from app.core.dependencies import get_current_active_user
+from app.db.session import get_db
 from app.models.user import User
 from app.schemas.roadmap import (
-    RoadmapCreateFromMatch,
-    RoadmapCreateManual,
-    RoadmapSummaryResponse,
-    RoadmapDetailResponse,
     MilestoneResponse,
     MilestoneStatusUpdate,
+    RoadmapCreateFromMatch,
+    RoadmapCreateManual,
+    RoadmapDetailResponse,
     RoadmapProgressResponse,
+    RoadmapSummaryResponse,
 )
 from app.services.roadmap_service import RoadmapService
 
@@ -27,8 +28,8 @@ router = APIRouter(prefix="/roadmaps", tags=["Roadmaps & Learning Progress"])
 )
 def generate_roadmap_from_match(
     payload: RoadmapCreateFromMatch,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
 ):
     """
     Generates a personalized, dependency-ordered learning roadmap using the missing skills
@@ -51,8 +52,8 @@ def generate_roadmap_from_match(
 )
 def generate_roadmap_custom(
     payload: RoadmapCreateManual,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
 ):
     """
     Generates a deterministic learning roadmap for an arbitrary list of target skills,
@@ -68,14 +69,14 @@ def generate_roadmap_custom(
 
 @router.get(
     "",
-    response_model=List[RoadmapSummaryResponse],
+    response_model=list[RoadmapSummaryResponse],
     summary="List all learning roadmaps for the authenticated user",
 )
 def list_roadmaps(
-    skip: int = Query(0, ge=0),
-    limit: int = Query(20, ge=1, le=100),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     return RoadmapService.list_user_roadmaps(
         db=db,
@@ -92,8 +93,8 @@ def list_roadmaps(
 )
 def get_roadmap(
     roadmap_id: str,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
 ):
     return RoadmapService.get_roadmap_by_id(
         db=db,
@@ -111,8 +112,8 @@ def update_milestone_status(
     roadmap_id: str,
     milestone_id: str,
     payload: MilestoneStatusUpdate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
 ):
     """
     Transitions the milestone status and updates user learning progress,
@@ -135,8 +136,8 @@ def update_milestone_status(
 )
 def get_roadmap_progress(
     roadmap_id: str,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
 ):
     return RoadmapService.get_roadmap_progress(
         db=db,
@@ -152,12 +153,11 @@ def get_roadmap_progress(
 )
 def delete_roadmap(
     roadmap_id: str,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
 ):
     RoadmapService.delete_roadmap(
         db=db,
         user_id=current_user.id,
         roadmap_id=roadmap_id,
     )
-    return None

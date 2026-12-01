@@ -1,5 +1,6 @@
 from datetime import datetime
-from typing import Dict, List, Any, Optional
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
@@ -19,7 +20,7 @@ class MatchingConfigSchema(BaseModel):
 class MatchRequest(BaseModel):
     resume_id: str
     job_id: str
-    config: Optional[MatchingConfigSchema] = None
+    config: MatchingConfigSchema | None = None
 
 
 class MatchSummaryResponse(BaseModel):
@@ -28,9 +29,11 @@ class MatchSummaryResponse(BaseModel):
     resume_id: str
     job_id: str
     job_title: str
-    company: Optional[str] = None
+    company: str | None = None
     overall_score: float
     fit_tier: str
+    matched_skills_count: int = 0
+    missing_skills_count: int = 0
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -40,7 +43,7 @@ class ScoreBreakdown(BaseModel):
     skill_coverage_score: float
     semantic_similarity_score: float
     tfidf_similarity_score: float
-    weights: Dict[str, float]
+    weights: dict[str, float]
 
 
 class MatchDetailResponse(BaseModel):
@@ -49,17 +52,17 @@ class MatchDetailResponse(BaseModel):
     resume_id: str
     job_id: str
     job_title: str
-    company: Optional[str] = None
+    company: str | None = None
     overall_score: float
     fit_tier: str
     score_breakdown: ScoreBreakdown
-    matched_skills: List[Dict[str, Any]]
-    missing_skills: List[Dict[str, Any]]
-    bonus_skills: List[str]
-    category_breakdown: Dict[str, Any]
-    shared_keywords: List[str]
+    matched_skills: list[dict[str, Any]]
+    missing_skills: list[dict[str, Any]]
+    bonus_skills: list[str]
+    category_breakdown: dict[str, Any]
+    shared_keywords: list[str]
     executive_summary: str
-    action_recommendations: List[str]
+    action_recommendations: list[str]
     disclaimer: str
     created_at: datetime
 

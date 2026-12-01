@@ -1,24 +1,24 @@
-from typing import Optional
+
 from fastapi import HTTPException, status
-from sqlalchemy.orm import Session
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import get_password_hash, verify_password, create_access_token
+from app.core.security import create_access_token, get_password_hash, verify_password
 from app.models.user import User
-from app.schemas.user import UserCreate, UserResponse
 from app.schemas.auth import Token
+from app.schemas.user import UserCreate, UserResponse
 
 
 class AuthService:
     @staticmethod
-    def get_user_by_email(db: Session, email: str) -> Optional[User]:
+    def get_user_by_email(db: Session, email: str) -> User | None:
         normalized_email = email.strip().lower()
         statement = select(User).where(User.email == normalized_email)
         return db.scalars(statement).first()
 
     @staticmethod
-    def get_user_by_id(db: Session, user_id: str) -> Optional[User]:
+    def get_user_by_id(db: Session, user_id: str) -> User | None:
         statement = select(User).where(User.id == str(user_id))
         return db.scalars(statement).first()
 

@@ -1,8 +1,14 @@
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
 import jwt
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError, VerificationError, InvalidHashError
+from argon2.exceptions import (
+    Argon2Error,
+    InvalidHashError,
+    VerificationError,
+    VerifyMismatchError,
+)
 
 from app.core.config import settings
 
@@ -27,9 +33,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return False
     try:
         return pwd_hasher.verify(hashed_password, plain_password)
-    except (VerifyMismatchError, VerificationError, InvalidHashError):
-        return False
-    except Exception:
+    except (VerifyMismatchError, VerificationError, InvalidHashError, Argon2Error, TypeError, ValueError):
         return False
 
 
@@ -45,8 +49,8 @@ def get_password_hash(password: str) -> str:
 def create_access_token(
     subject: str,
     email: str,
-    expires_delta: Optional[timedelta] = None,
-    extra_claims: Optional[Dict[str, Any]] = None,
+    expires_delta: timedelta | None = None,
+    extra_claims: dict[str, Any] | None = None,
 ) -> str:
     """
     Creates a signed JWT access token.
@@ -54,13 +58,13 @@ def create_access_token(
     - email: user email
     - expires_delta: optional expiration duration
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if expires_delta:
         expire = now + expires_delta
     else:
         expire = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
 
-    payload: Dict[str, Any] = {
+    payload: dict[str, Any] = {
         "sub": str(subject),
         "email": email,
         "exp": int(expire.timestamp()),
@@ -79,7 +83,7 @@ def create_access_token(
     return encoded_jwt
 
 
-def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
+def decode_access_token(token: str) -> dict[str, Any] | None:
     """
     Decodes and validates a JWT access token.
     Returns the decoded payload dict if valid, or None if invalid/expired.
@@ -93,5 +97,5 @@ def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
         if payload.get("type") != "access":
             return None
         return payload
-    except (jwt.PyJWTError, Exception):
+    except (jwt.PyJWTError, TypeError, ValueError):
         return None

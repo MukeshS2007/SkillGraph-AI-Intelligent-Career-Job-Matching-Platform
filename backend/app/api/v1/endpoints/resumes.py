@@ -1,14 +1,15 @@
-from typing import List
-from fastapi import APIRouter, Depends, File, UploadFile, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_active_user
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.resume import (
-    ResumeSummary,
-    ResumeDetailResponse,
     ResumeDeleteResponse,
+    ResumeDetailResponse,
+    ResumeSummary,
 )
 from app.services.resume_service import ResumeService
 
@@ -22,9 +23,9 @@ router = APIRouter(prefix="/resumes", tags=["Resumes"])
     summary="Upload and parse a resume PDF",
 )
 async def upload_resume(
-    file: UploadFile = File(..., description="PDF resume file (max 5MB)"),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    file: Annotated[UploadFile, File(description="PDF resume file (max 5MB)")],
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> ResumeDetailResponse:
     """
     Ingests a PDF resume document:
@@ -49,18 +50,20 @@ async def upload_resume(
 
 @router.get(
     "",
-    response_model=List[ResumeSummary],
+    response_model=list[ResumeSummary],
     status_code=status.HTTP_200_OK,
-    summary="List all resumes for the authenticated user",
+    summary="List paginated resumes for the authenticated user",
 )
 def list_resumes(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-) -> List[ResumeSummary]:
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> list[ResumeSummary]:
     """
-    Returns an inventory summary of all resumes uploaded by the current user.
+    Returns a paginated inventory summary of resumes uploaded by the current user.
     """
-    return ResumeService.get_user_resumes(db=db, user_id=current_user.id)
+    return ResumeService.get_user_resumes(db=db, user_id=current_user.id, skip=skip, limit=limit)
 
 
 @router.get(
@@ -71,8 +74,8 @@ def list_resumes(
 )
 def get_resume(
     resume_id: str,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> ResumeDetailResponse:
     """
     Retrieves full details, extracted text, and categorized skills for a specific resume.
@@ -94,8 +97,8 @@ def get_resume(
 )
 def delete_resume(
     resume_id: str,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> ResumeDeleteResponse:
     """
     Deletes a resume record from the database and removes the associated PDF file from storage.

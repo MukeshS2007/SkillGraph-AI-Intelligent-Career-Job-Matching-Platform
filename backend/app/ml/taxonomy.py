@@ -1,8 +1,7 @@
-from typing import Dict, List
 
 # Curated Technical Skills Taxonomy
 # Standardizes canonical skill names across 6 core categories
-SKILLS_TAXONOMY: Dict[str, Dict[str, List[str]]] = {
+SKILLS_TAXONOMY: dict[str, dict[str, list[str]]] = {
     "programming_languages": {
         "Python": ["python", "python3", "py"],
         "JavaScript": ["javascript", "js", "ecmascript"],

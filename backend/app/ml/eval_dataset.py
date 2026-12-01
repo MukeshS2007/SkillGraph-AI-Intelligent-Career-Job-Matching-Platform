@@ -1,9 +1,9 @@
-import math
-from typing import Dict, List, Any, Tuple
+from functools import lru_cache
+from typing import Any
 
-from app.ml.skill_extractor import skill_extractor
-from app.ml.lexical_matcher import lexical_matcher
 from app.ml.hybrid_scorer import hybrid_scorer
+from app.ml.lexical_matcher import lexical_matcher
+from app.ml.skill_extractor import skill_extractor
 
 # Labelled Benchmark Dataset: Diverse pairing of Candidates with Target Job Descriptions
 # Contains realistic developer resumes and real-world job postings across multiple domains:
@@ -13,7 +13,7 @@ from app.ml.hybrid_scorer import hybrid_scorer
 # 4. DevOps / Cloud Specialist (High match with Site Reliability Job)
 # 5. Full-Stack Generalist (Moderate across multiple)
 
-BENCHMARK_PROFILES: List[Dict[str, Any]] = [
+BENCHMARK_PROFILES: list[dict[str, Any]] = [
     {
         "id": "cand_backend",
         "title": "Senior Python Backend Engineer",
@@ -46,7 +46,7 @@ BENCHMARK_PROFILES: List[Dict[str, Any]] = [
     },
 ]
 
-BENCHMARK_JOBS: List[Dict[str, Any]] = [
+BENCHMARK_JOBS: list[dict[str, Any]] = [
     {
         "id": "job_backend_python",
         "title": "Senior Python / Cloud Architect",
@@ -80,7 +80,8 @@ BENCHMARK_JOBS: List[Dict[str, Any]] = [
 ]
 
 
-def evaluate_skill_extraction_metrics() -> Dict[str, float]:
+@lru_cache(maxsize=1)
+def evaluate_skill_extraction_metrics() -> dict[str, float]:
     """
     Computes Precision, Recall, and F1 score of the NLP skill extraction engine
     against the gold-standard ground-truth labelled candidate resumes.
@@ -116,7 +117,8 @@ def evaluate_skill_extraction_metrics() -> Dict[str, float]:
     }
 
 
-def compare_baseline_vs_hybrid() -> List[Dict[str, Any]]:
+@lru_cache(maxsize=1)
+def compare_baseline_vs_hybrid() -> list[dict[str, Any]]:
     """
     Evaluates both baseline (TF-IDF only) and improved Hybrid (TF-IDF + Dense Semantic + Weighted Coverage)
     approaches across all candidate-job benchmark pairs.

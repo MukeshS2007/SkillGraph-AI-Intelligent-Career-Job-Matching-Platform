@@ -1,5 +1,5 @@
-from dataclasses import dataclass, field
-from typing import Dict, List, Any, Optional
+from dataclasses import dataclass
+from typing import Any
 
 from app.ml.lexical_matcher import lexical_matcher
 from app.ml.semantic_matcher import semantic_matcher
@@ -36,24 +36,25 @@ class MatchingConfig:
 
 
 class HybridScorer:
-    def __init__(self, config: Optional[MatchingConfig] = None):
+    def __init__(self, config: MatchingConfig | None = None):
         self.config = config or MatchingConfig()
 
     def evaluate_compatibility(
         self,
         resume_text: str,
         job_text: str,
-        resume_skills: Dict[str, List[str]],
-        job_skills: Dict[str, List[str]],
+        resume_skills: dict[str, list[str]],
+        job_skills: dict[str, list[str]],
         job_title: str = "Target Position",
         company_name: str = "",
-        config_override: Optional[MatchingConfig] = None,
-    ) -> Dict[str, Any]:
+        config_override: MatchingConfig | None = None,
+        job_embedding: list[float] | None = None,
+    ) -> dict[str, Any]:
         """
         Executes the full hybrid matching pipeline:
         1. Compares skills & identifies gaps with category weighting
         2. Computes TF-IDF lexical cosine similarity
-        3. Computes dense semantic embedding similarity
+        3. Computes dense semantic embedding similarity (reusing stored job_embedding when supplied)
         4. Calculates weighted composite score
         5. Generates explainable compatibility report with non-hiring disclaimer
         """
@@ -71,7 +72,11 @@ class HybridScorer:
         score_tfidf = lexical_analysis["similarity_score"]
 
         # 3. Dense Semantic Similarity
-        semantic_analysis = semantic_matcher.compute_similarity(resume_text, job_text)
+        semantic_analysis = semantic_matcher.compute_similarity(
+            resume_text,
+            job_text,
+            embedding_b=job_embedding,
+        )
         score_semantic = semantic_analysis["semantic_similarity"]
 
         # 4. Composite Formula

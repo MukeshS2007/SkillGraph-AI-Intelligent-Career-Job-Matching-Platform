@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { resumesApi } from '../api/resumes';
 import { jobsApi } from '../api/jobs';
@@ -24,6 +24,7 @@ import {
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
 
   const [resumes, setResumes] = useState([]);
   const [jobs, setJobs] = useState([]);
@@ -32,6 +33,7 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    let isMounted = true;
     async function loadDashboardData() {
       setIsLoading(true);
       try {
@@ -41,6 +43,7 @@ export default function DashboardPage() {
           matchesApi.listMatches(0, 5),
           roadmapsApi.listRoadmaps(0, 5),
         ]);
+        if (!isMounted) return;
         setResumes(resList || []);
         setJobs(jobList || []);
         setMatches(matchList || []);
@@ -48,17 +51,28 @@ export default function DashboardPage() {
       } catch (err) {
         console.error('Failed to load dashboard data:', err);
       } finally {
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     }
     loadDashboardData();
+    return () => {
+      isMounted = false;
+    };
   }, []);
+
+  const activeRoadmap = useMemo(
+    () => roadmaps.find((r) => r.status === 'IN_PROGRESS') || roadmaps[0],
+    [roadmaps]
+  );
+
+  const totalMasteredSkills = useMemo(
+    () => roadmaps.reduce((acc, r) => acc + (r.completed_skills || 0), 0),
+    [roadmaps]
+  );
 
   if (isLoading) {
     return <LoadingSpinner fullPage message="Aggregating career intelligence metrics..." />;
   }
-
-  const activeRoadmap = roadmaps.find((r) => r.status === 'IN_PROGRESS') || roadmaps[0];
 
   return (
     <div className="space-y-8">
@@ -145,7 +159,7 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="mt-3 text-xs text-slate-400">
-            {roadmaps.length > 0 ? `${roadmaps.reduce((acc, r) => acc + r.completed_skills, 0)} skills mastered` : 'No roadmaps generated'}
+            {roadmaps.length > 0 ? `${totalMasteredSkills} skills mastered` : 'No roadmaps generated'}
           </div>
         </Card>
       </div>
@@ -171,7 +185,7 @@ export default function DashboardPage() {
                 title="No match analyses yet"
                 description="Upload a resume and enter a target job description to run your first hybrid AI compatibility match."
                 actionText="Evaluate First Match"
-                onAction={() => (window.location.href = '/matching')}
+                onAction={() => navigate('/matching')}
               />
             ) : (
               <div className="divide-y divide-slate-100">
@@ -236,7 +250,7 @@ export default function DashboardPage() {
                 title="No resumes on file"
                 description="Upload your PDF resume to extract programming languages, frameworks, cloud tools, and databases."
                 actionText="Upload PDF Resume"
-                onAction={() => (window.location.href = '/resumes/upload')}
+                onAction={() => navigate('/resumes/upload')}
               />
             ) : (
               <div className="divide-y divide-slate-100">
@@ -245,7 +259,7 @@ export default function DashboardPage() {
                     <div>
                       <h5 className="text-sm font-medium text-slate-900">{r.file_name}</h5>
                       <p className="text-xs text-slate-400 mt-0.5">
-                        {r.skills_count} technical skills extracted • {Math.round(r.file_size_bytes / 1024)} KB
+                        {r.total_skills_count ?? r.skills_count ?? 0} technical skills extracted • {Math.round(r.file_size_bytes / 1024)} KB
                       </p>
                     </div>
                     <Link to={`/resumes/${r.id}`}>
@@ -279,7 +293,7 @@ export default function DashboardPage() {
                 title="No roadmap in progress"
                 description="Generate a personalized roadmap directly from missing skills detected in your job match analyses."
                 actionText="View Matching"
-                onAction={() => (window.location.href = '/matching')}
+                onAction={() => navigate('/matching')}
               />
             ) : (
               <div className="space-y-4">

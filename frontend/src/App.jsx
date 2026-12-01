@@ -1,22 +1,22 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AppLayout from './components/layout/AppLayout';
 import LoadingSpinner from './components/common/LoadingSpinner';
 
-// Pages
-import LandingPage from './pages/LandingPage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import DashboardPage from './pages/DashboardPage';
-import ResumeUploadPage from './pages/ResumeUploadPage';
-import ResumeDetailPage from './pages/ResumeDetailPage';
-import JobMatchingPage from './pages/JobMatchingPage';
-import MatchResultPage from './pages/MatchResultPage';
-import SkillGapPage from './pages/SkillGapPage';
-import LearningRoadmapPage from './pages/LearningRoadmapPage';
-import AnalysisHistoryPage from './pages/AnalysisHistoryPage';
-import ProfilePage from './pages/ProfilePage';
+// Route-level code-split page chunks
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const ResumeUploadPage = lazy(() => import('./pages/ResumeUploadPage'));
+const ResumeDetailPage = lazy(() => import('./pages/ResumeDetailPage'));
+const JobMatchingPage = lazy(() => import('./pages/JobMatchingPage'));
+const MatchResultPage = lazy(() => import('./pages/MatchResultPage'));
+const SkillGapPage = lazy(() => import('./pages/SkillGapPage'));
+const LearningRoadmapPage = lazy(() => import('./pages/LearningRoadmapPage'));
+const AnalysisHistoryPage = lazy(() => import('./pages/AnalysisHistoryPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 
 // Route Guard for authenticated user views
 function ProtectedRoute({ children }) {
@@ -52,7 +52,8 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Routes>
+        <Suspense fallback={<LoadingSpinner fullPage message="Loading view..." />}>
+          <Routes>
           {/* Public Landing */}
           <Route path="/" element={<LandingPage />} />
 
@@ -97,7 +98,8 @@ export default function App() {
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+          </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   );

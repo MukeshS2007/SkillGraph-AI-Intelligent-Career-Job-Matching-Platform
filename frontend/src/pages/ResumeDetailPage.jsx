@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { resumesApi } from '../api/resumes';
 import { getErrorMessage } from '../api/client';
@@ -27,39 +27,73 @@ export default function ResumeDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const activeDetailIdRef = useRef(null);
 
+  // Fetch resume inventory once on mount (or alongside initial detail if :id is provided)
   useEffect(() => {
-    async function fetchResumes() {
+    let isMounted = true;
+    async function initResumes() {
       setIsLoading(true);
       try {
-        const list = await resumesApi.listResumes();
-        setResumes(list || []);
-
-        if (list && list.length > 0) {
-          const targetId = id || list[0].id;
-          const detail = await resumesApi.getResume(targetId);
+        if (id) {
+          const [list, detail] = await Promise.all([
+            resumesApi.listResumes(0, 50),
+            resumesApi.getResume(id),
+          ]);
+          if (!isMounted) return;
+          setResumes(list || []);
           setSelectedResume(detail);
+          activeDetailIdRef.current = detail?.id || id;
+        } else {
+          const list = await resumesApi.listResumes(0, 50);
+          if (!isMounted) return;
+          setResumes(list || []);
+          if (list && list.length > 0) {
+            const detail = await resumesApi.getResume(list[0].id);
+            if (!isMounted) return;
+            setSelectedResume(detail);
+            activeDetailIdRef.current = detail?.id || list[0].id;
+          }
         }
       } catch (err) {
-        setErrorMessage(getErrorMessage(err));
+        if (isMounted) setErrorMessage(getErrorMessage(err));
       } finally {
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     }
-    fetchResumes();
+    initResumes();
+    return () => {
+      isMounted = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Fetch only the selected resume detail when route :id changes
+  useEffect(() => {
+    if (!id || activeDetailIdRef.current === id) return;
+    let isMounted = true;
+    async function loadDetail() {
+      setIsLoading(true);
+      try {
+        const detail = await resumesApi.getResume(id);
+        if (!isMounted) return;
+        setSelectedResume(detail);
+        activeDetailIdRef.current = detail?.id || id;
+      } catch (err) {
+        if (isMounted) setErrorMessage(getErrorMessage(err));
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    }
+    loadDetail();
+    return () => {
+      isMounted = false;
+    };
   }, [id]);
 
-  const handleSelectResume = async (resumeId) => {
-    try {
-      setIsLoading(true);
-      const detail = await resumesApi.getResume(resumeId);
-      setSelectedResume(detail);
-      navigate(`/resumes/${resumeId}`, { replace: true });
-    } catch (err) {
-      setErrorMessage(getErrorMessage(err));
-    } finally {
-      setIsLoading(false);
-    }
+  const handleSelectResume = (resumeId) => {
+    if (resumeId === activeDetailIdRef.current) return;
+    navigate(`/resumes/${resumeId}`, { replace: true });
   };
 
   const handleDelete = async (resumeId) => {
@@ -70,8 +104,17 @@ export default function ResumeDetailPage() {
       const remaining = resumes.filter((r) => r.id !== resumeId);
       setResumes(remaining);
       if (remaining.length > 0) {
-        handleSelectResume(remaining[0].id);
+        const nextId = remaining[0].id;
+        activeDetailIdRef.current = null;
+        if (id === nextId) {
+          const detail = await resumesApi.getResume(nextId);
+          setSelectedResume(detail);
+          activeDetailIdRef.current = nextId;
+        } else {
+          navigate(`/resumes/${nextId}`, { replace: true });
+        }
       } else {
+        activeDetailIdRef.current = null;
         setSelectedResume(null);
       }
     } catch (err) {

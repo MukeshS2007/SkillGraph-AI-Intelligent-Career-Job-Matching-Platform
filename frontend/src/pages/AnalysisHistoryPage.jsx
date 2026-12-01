@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { matchesApi } from '../api/matches';
 import { getErrorMessage } from '../api/client';
 import Card from '../components/common/Card';
@@ -10,46 +10,61 @@ import LoadingSpinner from '../components/common/LoadingSpinner';
 import EmptyState from '../components/common/EmptyState';
 import { History, Search, ArrowRight, Target, Calendar, Building } from 'lucide-react';
 
+const PAGE_SIZE = 20;
+
 export default function AnalysisHistoryPage() {
+  const navigate = useNavigate();
   const [matches, setMatches] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
+    let isMounted = true;
     async function loadMatches() {
       setIsLoading(true);
       try {
-        const list = await matchesApi.listMatches(0, 100);
-        setMatches(list || []);
+        const list = await matchesApi.listMatches(page * PAGE_SIZE, PAGE_SIZE);
+        if (!isMounted) return;
+        const items = list || [];
+        setMatches(items);
+        setHasMore(items.length === PAGE_SIZE);
       } catch (err) {
-        setErrorMessage(getErrorMessage(err));
+        if (isMounted) setErrorMessage(getErrorMessage(err));
       } finally {
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     }
     loadMatches();
-  }, []);
+    return () => {
+      isMounted = false;
+    };
+  }, [page]);
 
-  const filteredMatches = matches.filter((m) => {
-    const query = searchQuery.toLowerCase();
-    const titleMatch = m.job_title?.toLowerCase().includes(query);
-    const companyMatch = m.company?.toLowerCase().includes(query);
-    return titleMatch || companyMatch;
-  });
+  const filteredMatches = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return matches;
+    return matches.filter((m) => {
+      const titleMatch = m.job_title?.toLowerCase().includes(query);
+      const companyMatch = m.company?.toLowerCase().includes(query);
+      return titleMatch || companyMatch;
+    });
+  }, [matches, searchQuery]);
 
   if (isLoading) {
     return <LoadingSpinner fullPage message="Loading historical compatibility evaluations..." />;
   }
 
-  if (matches.length === 0) {
+  if (matches.length === 0 && page === 0) {
     return (
       <EmptyState
         icon={History}
         title="No analysis history"
         description="Run your first job matching assessment to start recording historical career intelligence data."
         actionText="Evaluate Job Match"
-        onAction={() => (window.location.href = '/matching')}
+        onAction={() => navigate('/matching')}
       />
     );
   }
@@ -145,11 +160,11 @@ export default function AnalysisHistoryPage() {
                     </td>
                     <td className="px-6 py-4 text-xs text-slate-600">
                       <span className="text-emerald-700 font-semibold">
-                        {(item.matched_skills || []).length} matched
+                        {item.matched_skills_count ?? (item.matched_skills || []).length} matched
                       </span>{' '}
                       •{' '}
                       <span className="text-rose-700 font-semibold">
-                        {(item.missing_skills || []).length} gaps
+                        {item.missing_skills_count ?? (item.missing_skills || []).length} gaps
                       </span>
                     </td>
                     <td className="px-6 py-4 text-xs text-slate-500">
@@ -168,6 +183,31 @@ export default function AnalysisHistoryPage() {
             </tbody>
           </table>
         </div>
+        {(page > 0 || hasMore) && (
+          <div className="flex items-center justify-between px-6 py-3 border-t border-slate-200 bg-slate-50/50 text-xs">
+            <span className="text-slate-500">
+              Page {page + 1} • Showing {matches.length} record{matches.length === 1 ? '' : 's'}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page === 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!hasMore}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
     </div>
   );

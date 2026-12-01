@@ -1,10 +1,15 @@
+import logging
 import math
 import os
-import sys
 import re
-from typing import Dict, List, Any, Optional
+import sys
+from collections import Counter, defaultdict
+from functools import lru_cache
+from typing import Any
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 # Semantic concept clusters that capture semantic relatedness
 # Enables dense embedding projection where related terms cluster together
@@ -27,17 +32,35 @@ SEMANTIC_CLUSTERS = [
     ["mobile", "ios", "android", "swift", "kotlin", "react native", "flutter", "app store"],
 ]
 
+# Precompile single-pass tokenizer and split single-word vs multi-word/special patterns
+_WORD_RE = re.compile(r"\b[a-z0-9_]+\b")
+_SINGLE_WORD_CLUSTERS: dict[str, list[int]] = defaultdict(list)
+_PHRASE_PATTERNS: list[tuple[int, str, re.Pattern]] = []
+
+for _c_idx, _terms in enumerate(SEMANTIC_CLUSTERS):
+    for _term in _terms:
+        if re.fullmatch(r"[a-z0-9_]+", _term):
+            _SINGLE_WORD_CLUSTERS[_term].append(_c_idx)
+        else:
+            _words = _WORD_RE.findall(_term)
+            _trigger = _words[0] if _words else ""
+            _PHRASE_PATTERNS.append((_c_idx, _trigger, re.compile(r"\b" + re.escape(_term) + r"\b")))
+
+_SINGLE_WORD_ITEMS = tuple((k, tuple(v)) for k, v in _SINGLE_WORD_CLUSTERS.items())
+_NUM_CLUSTERS = len(SEMANTIC_CLUSTERS)
+
 
 class DenseSemanticMatcher:
     """
     Computes dense semantic embeddings and cosine similarity.
-    Supports Sentence Transformers (`all-MiniLM-L6-v2`) with an intelligent,
-    zero-dependency domain latent projection fallback for robust sandbox portability.
+    Supports Sentence Transformers (`all-MiniLM-L6-v2`) with an optimized,
+    single-pass domain latent projection fallback and bounded LRU caching.
     """
     def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
         self.model_name = model_name
         self.transformer_model = None
         self._try_load_transformer()
+        self._encode_cached = lru_cache(maxsize=256)(self._encode_raw)
 
     def _try_load_transformer(self) -> None:
         # Avoid hanging on Python 3.14 free-threading or offline sandbox without network
@@ -45,65 +68,90 @@ class DenseSemanticMatcher:
             try:
                 from sentence_transformers import SentenceTransformer
                 self.transformer_model = SentenceTransformer(self.model_name)
-            except Exception:
+            except (ImportError, OSError, RuntimeError, ValueError) as exc:
+                logger.warning("SentenceTransformer unavailable, using domain cluster fallback: %s", exc)
                 self.transformer_model = None
 
-    def encode(self, text: str) -> List[float]:
+    def _encode_raw(self, text: str) -> tuple[float, ...]:
         """
-        Encodes document text into a unit-normalized dense vector.
+        Internal uncached encoder returning an immutable unit-normalized tuple.
         """
         if not text or not text.strip():
-            return [0.0] * 32
+            return (0.0,) * (_NUM_CLUSTERS * 4)
 
         if self.transformer_model is not None:
             try:
                 emb = self.transformer_model.encode(text, convert_to_numpy=True)
-                # L2 normalize
                 norm = np.linalg.norm(emb)
                 if norm > 0:
                     emb = emb / norm
-                return emb.tolist()
-            except Exception:
-                pass
+                return tuple(emb.tolist())
+            except (RuntimeError, ValueError, TypeError, OSError) as exc:
+                logger.warning("Transformer encoding failed, falling back to domain cluster projection: %s", exc)
 
-        # High-fidelity domain latent projection fallback (32-dimensional embedding)
-        # 8 core semantic clusters x 4 sub-dimensional projections
+        # Single-pass domain latent projection fallback (32-dimensional embedding)
         clean_text = text.lower()
-        embedding = [0.0] * 32
+        word_counts = Counter(_WORD_RE.findall(clean_text))
+        cluster_scores = [0.0] * _NUM_CLUSTERS
 
-        for cluster_idx, terms in enumerate(SEMANTIC_CLUSTERS):
-            cluster_score = 0.0
-            for term in terms:
-                # Count mentions with word boundary matching
-                matches = len(re.findall(r"\b" + re.escape(term) + r"\b", clean_text))
-                if matches > 0:
-                    cluster_score += 1.0 + math.log(matches)
+        for word, c_indices in _SINGLE_WORD_ITEMS:
+            cnt = word_counts.get(word, 0)
+            if cnt > 0:
+                contrib = 1.0 + math.log(cnt)
+                for c_idx in c_indices:
+                    cluster_scores[c_idx] += contrib
 
-            base_idx = cluster_idx * 4
-            if cluster_score > 0:
-                # Disperse energy across harmonic dimensions
-                embedding[base_idx] = cluster_score
-                embedding[base_idx + 1] = cluster_score * 0.75
-                embedding[base_idx + 2] = cluster_score * 0.50
-                embedding[base_idx + 3] = cluster_score * 0.25
+        for c_idx, trigger, pattern in _PHRASE_PATTERNS:
+            if trigger and trigger not in word_counts:
+                continue
+            matches = len(pattern.findall(clean_text))
+            if matches > 0:
+                cluster_scores[c_idx] += 1.0 + math.log(matches)
 
-        # L2 unit normalization
+        embedding = [0.0] * (_NUM_CLUSTERS * 4)
+        for c_idx, c_score in enumerate(cluster_scores):
+            if c_score > 0.0:
+                base_idx = c_idx * 4
+                embedding[base_idx] = c_score
+                embedding[base_idx + 1] = c_score * 0.75
+                embedding[base_idx + 2] = c_score * 0.50
+                embedding[base_idx + 3] = c_score * 0.25
+
         vec = np.array(embedding, dtype=np.float32)
         norm = np.linalg.norm(vec)
         if norm > 0:
             vec = vec / norm
-        return vec.tolist()
+        return tuple(vec.tolist())
 
-    def compute_similarity(self, text_a: str, text_b: str) -> Dict[str, Any]:
+    def encode(self, text: str) -> list[float]:
         """
-        Computes dense semantic cosine similarity between two texts.
-        Returns:
-            - semantic_similarity: float in [0.0, 100.0]
-            - embedding_a: dense vector for text_a
-            - embedding_b: dense vector for text_b
+        Encodes document text into a unit-normalized dense vector (LRU-cached).
         """
-        vec_a = np.array(self.encode(text_a), dtype=np.float32)
-        vec_b = np.array(self.encode(text_b), dtype=np.float32)
+        if not text or not text.strip():
+            return [0.0] * (_NUM_CLUSTERS * 4)
+        return list(self._encode_cached(text))
+
+    def compute_similarity(
+        self,
+        text_a: str,
+        text_b: str,
+        embedding_a: list[float] | None = None,
+        embedding_b: list[float] | None = None,
+    ) -> dict[str, Any]:
+        """
+        Computes dense semantic cosine similarity between two texts,
+        optionally reusing precomputed unit-normalized embeddings.
+        """
+        emb_a_tuple = tuple(embedding_a) if embedding_a else self._encode_cached(text_a)
+        emb_b_tuple = tuple(embedding_b) if embedding_b else self._encode_cached(text_b)
+
+        # Fallback safeguard if stored embedding dimension differs from active model
+        if len(emb_a_tuple) != len(emb_b_tuple):
+            emb_a_tuple = self._encode_cached(text_a)
+            emb_b_tuple = self._encode_cached(text_b)
+
+        vec_a = np.array(emb_a_tuple, dtype=np.float32)
+        vec_b = np.array(emb_b_tuple, dtype=np.float32)
 
         norm_a = np.linalg.norm(vec_a)
         norm_b = np.linalg.norm(vec_b)
@@ -113,7 +161,6 @@ class DenseSemanticMatcher:
         else:
             sim = float(np.dot(vec_a, vec_b) / (norm_a * norm_b))
 
-        # Clamp between 0.0 and 1.0
         sim = max(0.0, min(1.0, sim))
         semantic_score = round(sim * 100.0, 2)
 

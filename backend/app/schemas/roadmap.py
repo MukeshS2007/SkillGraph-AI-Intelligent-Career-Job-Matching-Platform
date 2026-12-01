@@ -1,6 +1,7 @@
 from datetime import datetime
-from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field, field_validator, ConfigDict
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ResourceItem(BaseModel):
@@ -15,7 +16,7 @@ class ProjectSpec(BaseModel):
     title: str
     description: str
     deliverable: str
-    tech_stack: List[str] = Field(default_factory=list)
+    tech_stack: list[str] = Field(default_factory=list)
 
 
 class PrerequisiteItem(BaseModel):
@@ -33,11 +34,11 @@ class MilestoneResponse(BaseModel):
     difficulty_level: str
     estimated_hours: float
     why_recommended: str
-    prerequisites: List[Dict[str, Any]] = Field(default_factory=list)
-    resources: List[Dict[str, Any]] = Field(default_factory=list)
-    project: Dict[str, Any] = Field(default_factory=dict)
+    prerequisites: list[dict[str, Any]] = Field(default_factory=list)
+    resources: list[dict[str, Any]] = Field(default_factory=list)
+    project: dict[str, Any] = Field(default_factory=dict)
     status: str
-    completed_at: Optional[datetime] = None
+    completed_at: datetime | None = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -58,26 +59,26 @@ class MilestoneStatusUpdate(BaseModel):
 
 class RoadmapCreateFromMatch(BaseModel):
     match_id: str
-    title: Optional[str] = None
+    title: str | None = None
 
 
 class TargetSkillInput(BaseModel):
     skill: str
     priority: str = "MEDIUM"
-    category: Optional[str] = "tools"
+    category: str | None = "tools"
 
 
 class RoadmapCreateManual(BaseModel):
     target_role: str = Field(..., min_length=2, max_length=150)
-    skills: List[TargetSkillInput] = Field(..., min_length=1)
-    known_skills: Optional[List[str]] = Field(default_factory=list)
-    title: Optional[str] = None
+    skills: list[TargetSkillInput] = Field(..., min_length=1)
+    known_skills: list[str] | None = Field(default_factory=list)
+    title: str | None = None
 
 
 class RoadmapSummaryResponse(BaseModel):
     id: str
     user_id: str
-    match_id: Optional[str] = None
+    match_id: str | None = None
     title: str
     target_role: str
     total_skills: int
@@ -93,7 +94,7 @@ class RoadmapSummaryResponse(BaseModel):
 
 
 class RoadmapDetailResponse(RoadmapSummaryResponse):
-    milestones: List[MilestoneResponse] = Field(default_factory=list)
+    milestones: list[MilestoneResponse] = Field(default_factory=list)
 
 
 class RoadmapProgressResponse(BaseModel):

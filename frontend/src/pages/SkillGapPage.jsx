@@ -14,66 +14,31 @@ import { GitFork, AlertTriangle, Compass, ArrowRight, Sparkles } from 'lucide-re
 export default function SkillGapPage() {
   const navigate = useNavigate();
 
-  const [matches, setMatches] = useState([]);
+  const [matchesCount, setMatchesCount] = useState(0);
   const [aggregatedGaps, setAggregatedGaps] = useState({ HIGH: [], MEDIUM: [], LOW: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
-    async function loadMatches() {
+    let isMounted = true;
+    async function loadGapsSummary() {
       setIsLoading(true);
       try {
-        const list = await matchesApi.listMatches(0, 50);
-        setMatches(list || []);
-
-        // Aggregate unique gaps across matches with count and category
-        const gapMap = new Map();
-
-        (list || []).forEach((m) => {
-          (m.missing_skills || []).forEach((item) => {
-            const key = item.skill;
-            if (!gapMap.has(key)) {
-              gapMap.set(key, {
-                skill: item.skill,
-                category: item.category || 'tools',
-                priority: item.priority || 'MEDIUM',
-                frequency: 1,
-                jobs: [m.job_title],
-              });
-            } else {
-              const existing = gapMap.get(key);
-              existing.frequency += 1;
-              if (!existing.jobs.includes(m.job_title)) {
-                existing.jobs.push(m.job_title);
-              }
-            }
-          });
-        });
-
-        const high = [];
-        const medium = [];
-        const low = [];
-
-        gapMap.forEach((val) => {
-          if (val.priority === 'HIGH') high.push(val);
-          else if (val.priority === 'LOW') low.push(val);
-          else medium.push(val);
-        });
-
-        // Sort by frequency descending
-        high.sort((a, b) => b.frequency - a.frequency);
-        medium.sort((a, b) => b.frequency - a.frequency);
-        low.sort((a, b) => b.frequency - a.frequency);
-
-        setAggregatedGaps({ HIGH: high, MEDIUM: medium, LOW: low });
+        const data = await matchesApi.getGapSummary(50);
+        if (!isMounted) return;
+        setMatchesCount(data?.total_matches_analyzed || 0);
+        setAggregatedGaps(data?.gaps || { HIGH: [], MEDIUM: [], LOW: [] });
       } catch (err) {
-        setErrorMessage(getErrorMessage(err));
+        if (isMounted) setErrorMessage(getErrorMessage(err));
       } finally {
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     }
-    loadMatches();
+    loadGapsSummary();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const handleGenerateBridgingRoadmap = async () => {
@@ -108,7 +73,7 @@ export default function SkillGapPage() {
   const totalGapsCount =
     aggregatedGaps.HIGH.length + aggregatedGaps.MEDIUM.length + aggregatedGaps.LOW.length;
 
-  if (matches.length === 0 || totalGapsCount === 0) {
+  if (matchesCount === 0 || totalGapsCount === 0) {
     return (
       <EmptyState
         icon={GitFork}

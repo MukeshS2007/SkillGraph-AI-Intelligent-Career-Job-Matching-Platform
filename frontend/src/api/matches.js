@@ -22,8 +22,15 @@ export const matchesApi = {
     return response.data;
   },
 
+  async getGapSummary(limit = 50) {
+    const response = await apiClient.get('/matches/gaps/summary', {
+      params: { limit },
+    });
+    return response.data;
+  },
+
   async getBenchmarkMetrics() {
-    const response = await apiClient.get('/matches/benchmark/metrics');
+    const response = await apiClient.get('/matches/evaluation/metrics');
     return response.data;
   },
 };

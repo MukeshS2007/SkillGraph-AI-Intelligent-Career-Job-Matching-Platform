@@ -1,7 +1,7 @@
 import React from 'react';
 import Badge from '../common/Badge';
 
-export default function FitScoreGauge({
+function FitScoreGauge({
   score = 0,
   tier = 'Moderate Alignment',
   coverageScore = 0,
@@ -126,3 +126,5 @@ export default function FitScoreGauge({
     </div>
   );
 }
+
+export default React.memo(FitScoreGauge);

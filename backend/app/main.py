@@ -1,17 +1,19 @@
 import os
+
 os.environ["DISABLE_SQLALCHEMY_CEXT"] = "1"
 
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.exceptions import RequestValidationError
 
-from app.core.config import settings
-from app.db.session import engine
-from app.db.base import Base
 import app.models  # Ensures models are imported for metadata reflection
 from app.api.v1.router import api_router
+from app.core.config import settings
+from app.db.base import Base
+from app.db.session import engine
 
 
 @asynccontextmanager
@@ -73,8 +75,9 @@ def create_application() -> FastAPI:
 
     # Optional Static Hosting for Built React Frontend (SPA fallback)
     from pathlib import Path
-    from starlette.staticfiles import StaticFiles
+
     from starlette.responses import FileResponse
+    from starlette.staticfiles import StaticFiles
 
     frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
     if frontend_dist.is_dir() and (frontend_dist / "assets").is_dir():
@@ -82,7 +85,7 @@ def create_application() -> FastAPI:
 
         @app.get("/{full_path:path}", include_in_schema=False)
         async def serve_spa(full_path: str):
-            if full_path.startswith("api") or full_path.startswith("docs") or full_path.startswith("openapi") or full_path.startswith("redoc") or full_path.startswith("health"):
+            if full_path.startswith(("api", "docs", "openapi", "redoc", "health")):
                 return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"detail": "Not Found"})
             file_path = frontend_dist / full_path
             if file_path.is_file():

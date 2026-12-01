@@ -1,9 +1,10 @@
-from typing import Dict, List, Set, Any, Tuple
+from typing import Any
+
 from app.ml.skill_extractor import skill_extractor
 from app.ml.taxonomy import SKILLS_TAXONOMY
 
 # Category Importance Weights
-DEFAULT_CATEGORY_WEIGHTS: Dict[str, float] = {
+DEFAULT_CATEGORY_WEIGHTS: dict[str, float] = {
     "programming_languages": 1.5,
     "frameworks": 1.3,
     "databases": 1.2,
@@ -13,17 +14,17 @@ DEFAULT_CATEGORY_WEIGHTS: Dict[str, float] = {
 }
 
 # Skill category lookup
-SKILL_TO_CATEGORY: Dict[str, str] = {}
+SKILL_TO_CATEGORY: dict[str, str] = {}
 for cat, skills in SKILLS_TAXONOMY.items():
-    for skill_name in skills.keys():
+    for skill_name in skills:
         SKILL_TO_CATEGORY[skill_name] = cat
 
 
 class SkillMatcher:
-    def __init__(self, category_weights: Dict[str, float] = None):
+    def __init__(self, category_weights: dict[str, float] | None = None):
         self.category_weights = category_weights or DEFAULT_CATEGORY_WEIGHTS
 
-    def extract_job_skills(self, job_text: str) -> Dict[str, Any]:
+    def extract_job_skills(self, job_text: str) -> dict[str, Any]:
         """
         Extracts required technical skills from job description text.
         """
@@ -31,9 +32,9 @@ class SkillMatcher:
 
     def compare_skills(
         self,
-        candidate_skills: Dict[str, List[str]],
-        job_skills: Dict[str, List[str]],
-    ) -> Dict[str, Any]:
+        candidate_skills: dict[str, list[str]],
+        job_skills: dict[str, list[str]],
+    ) -> dict[str, Any]:
         """
         Compares candidate extracted skills with required job skills.
         Identifies:
@@ -44,11 +45,11 @@ class SkillMatcher:
         - weighted_coverage_score: Float in [0.0, 100.0]
         """
         # Flatten skills
-        cand_flat: Set[str] = set()
+        cand_flat: set[str] = set()
         for skills in candidate_skills.values():
             cand_flat.update(skills)
 
-        job_flat: Set[str] = set()
+        job_flat: set[str] = set()
         for skills in job_skills.values():
             job_flat.update(skills)
 
@@ -57,7 +58,7 @@ class SkillMatcher:
             return {
                 "matched_skills": [],
                 "missing_skills": [],
-                "bonus_skills": sorted(list(cand_flat)),
+                "bonus_skills": sorted(cand_flat),
                 "weighted_coverage_score": 100.0 if cand_flat else 0.0,
                 "category_breakdown": {
                     cat: {
@@ -66,7 +67,7 @@ class SkillMatcher:
                         "missing_skills": [],
                         "required_count": 0,
                     }
-                    for cat in SKILLS_TAXONOMY.keys()
+                    for cat in SKILLS_TAXONOMY
                 },
                 "matched_count": 0,
                 "missing_count": 0,
@@ -96,8 +97,8 @@ class SkillMatcher:
         coverage_score = round(max(0.0, min(100.0, coverage_score)), 2)
 
         # Category-by-category breakdown
-        category_breakdown: Dict[str, Dict[str, Any]] = {}
-        for cat in SKILLS_TAXONOMY.keys():
+        category_breakdown: dict[str, dict[str, Any]] = {}
+        for cat in SKILLS_TAXONOMY:
             req_in_cat = [s for s in job_flat if SKILL_TO_CATEGORY.get(s) == cat]
             matched_in_cat = [s for s in matched_set if SKILL_TO_CATEGORY.get(s) == cat]
 
@@ -115,7 +116,7 @@ class SkillMatcher:
 
         # Build detailed matched skills objects with explanations
         detailed_matches = []
-        for s in sorted(list(matched_set)):
+        for s in sorted(matched_set):
             cat = SKILL_TO_CATEGORY.get(s, "tools")
             detailed_matches.append({
                 "skill": s,
@@ -126,7 +127,7 @@ class SkillMatcher:
 
         # Build detailed missing skills objects with priority and reasoning
         detailed_gaps = []
-        for s in sorted(list(missing_set)):
+        for s in sorted(missing_set):
             cat = SKILL_TO_CATEGORY.get(s, "tools")
             weight = self.category_weights.get(cat, 1.0)
             if weight >= 1.3:
@@ -150,7 +151,7 @@ class SkillMatcher:
         return {
             "matched_skills": detailed_matches,
             "missing_skills": detailed_gaps,
-            "bonus_skills": sorted(list(bonus_set)),
+            "bonus_skills": sorted(bonus_set),
             "weighted_coverage_score": coverage_score,
             "category_breakdown": category_breakdown,
             "matched_count": len(matched_set),

@@ -10,7 +10,7 @@ const CATEGORY_LABELS = {
   tools: 'Tools & Methodologies',
 };
 
-export default function CategoryBreakdown({ breakdown = {}, className = '' }) {
+function CategoryBreakdown({ breakdown = {}, className = '' }) {
   const entries = Object.entries(breakdown);
 
   if (entries.length === 0) {
@@ -64,3 +64,5 @@ export default function CategoryBreakdown({ breakdown = {}, className = '' }) {
     </div>
   );
 }
+
+export default React.memo(CategoryBreakdown);

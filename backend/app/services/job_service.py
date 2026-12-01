@@ -1,13 +1,12 @@
-from typing import List, Optional
 from fastapi import HTTPException, status
-from sqlalchemy.orm import Session
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.dependencies import check_resource_ownership
-from app.models.job_description import JobDescription
-from app.ml.skill_extractor import skill_extractor
 from app.ml.semantic_matcher import semantic_matcher
-from app.schemas.job import JobCreate, JobSummary, JobDetailResponse
+from app.ml.skill_extractor import skill_extractor
+from app.models.job_description import JobDescription
+from app.schemas.job import JobCreate, JobDetailResponse, JobSummary
 from app.schemas.resume import CategorizedSkills
 
 
@@ -37,26 +36,43 @@ class JobService:
         return job_record
 
     @staticmethod
-    def get_user_jobs(db: Session, user_id: str) -> List[JobSummary]:
+    def get_user_jobs(
+        db: Session,
+        user_id: str,
+        skip: int = 0,
+        limit: int = 20,
+    ) -> list[JobSummary]:
+        """
+        Fetches paginated job summaries using column projection to skip large raw_text and dense_embedding blobs.
+        """
         statement = (
-            select(JobDescription)
+            select(
+                JobDescription.id,
+                JobDescription.user_id,
+                JobDescription.title,
+                JobDescription.company,
+                JobDescription.required_skills,
+                JobDescription.created_at,
+            )
             .where(JobDescription.user_id == str(user_id))
             .order_by(JobDescription.created_at.desc())
+            .offset(skip)
+            .limit(limit)
         )
-        jobs = db.scalars(statement).all()
+        rows = db.execute(statement).all()
 
         summaries = []
-        for j in jobs:
-            skills_dict = j.required_skills or {}
+        for row in rows:
+            skills_dict = row.required_skills or {}
             count = sum(len(v) for v in skills_dict.values() if isinstance(v, list))
             summaries.append(
                 JobSummary(
-                    id=j.id,
-                    user_id=j.user_id,
-                    title=j.title,
-                    company=j.company,
+                    id=row.id,
+                    user_id=row.user_id,
+                    title=row.title,
+                    company=row.company,
                     required_skills_count=count,
-                    created_at=j.created_at,
+                    created_at=row.created_at,
                 )
             )
         return summaries
@@ -82,7 +98,7 @@ class JobService:
         for cat_list in skills_dict.values():
             if isinstance(cat_list, list):
                 flat.extend(cat_list)
-        flat = sorted(list(set(flat)))
+        flat = sorted(set(flat))
 
         return JobDetailResponse(
             id=job.id,

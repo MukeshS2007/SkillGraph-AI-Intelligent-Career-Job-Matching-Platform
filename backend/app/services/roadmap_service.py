@@ -1,19 +1,20 @@
-from datetime import datetime, timezone
-from typing import List, Optional, Dict, Any
-from fastapi import HTTPException, status
-from sqlalchemy.orm import Session
-from sqlalchemy import select
+from datetime import UTC, datetime
+from typing import Any
 
+from fastapi import HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
+
+from app.ml.skill_graph import skill_graph_engine
+from app.models.job_description import JobDescription
 from app.models.learning_roadmap import LearningRoadmap, RoadmapMilestone
 from app.models.match_analysis import MatchAnalysis
 from app.models.resume import Resume
-from app.models.job_description import JobDescription
 from app.schemas.roadmap import RoadmapCreateManual
-from app.ml.skill_graph import skill_graph_engine
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class RoadmapService:
@@ -22,7 +23,7 @@ class RoadmapService:
         db: Session,
         user_id: str,
         match_id: str,
-        custom_title: Optional[str] = None,
+        custom_title: str | None = None,
     ) -> LearningRoadmap:
         """
         Generates a personalized, dependency-ordered learning roadmap directly from
@@ -165,7 +166,7 @@ class RoadmapService:
         user_id: str,
         skip: int = 0,
         limit: int = 20,
-    ) -> List[LearningRoadmap]:
+    ) -> list[LearningRoadmap]:
         return (
             db.query(LearningRoadmap)
             .filter(LearningRoadmap.user_id == user_id)
@@ -180,15 +181,15 @@ class RoadmapService:
         db: Session,
         user_id: str,
         roadmap_id: str,
+        include_milestones: bool = True,
     ) -> LearningRoadmap:
-        roadmap = (
-            db.query(LearningRoadmap)
-            .filter(
-                LearningRoadmap.id == roadmap_id,
-                LearningRoadmap.user_id == user_id,
-            )
-            .first()
+        query = db.query(LearningRoadmap).filter(
+            LearningRoadmap.id == roadmap_id,
+            LearningRoadmap.user_id == user_id,
         )
+        if include_milestones:
+            query = query.options(selectinload(LearningRoadmap.milestones))
+        roadmap = query.first()
         if not roadmap:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -206,9 +207,11 @@ class RoadmapService:
     ) -> RoadmapMilestone:
         """
         Updates a milestone status (NOT_STARTED, IN_PROGRESS, COMPLETED), updates completed_at,
-        and recalculates the roadmap's completion statistics.
+        and recalculates the roadmap's completion statistics using minimal column projection.
         """
-        roadmap = RoadmapService.get_roadmap_by_id(db, user_id, roadmap_id)
+        roadmap = RoadmapService.get_roadmap_by_id(
+            db, user_id, roadmap_id, include_milestones=False
+        )
 
         milestone = (
             db.query(RoadmapMilestone)
@@ -234,18 +237,25 @@ class RoadmapService:
 
         db.flush()
 
-        # Recalculate roadmap statistics
-        all_milestones = (
-            db.query(RoadmapMilestone)
+        # Recalculate roadmap statistics projecting only status and estimated_hours
+        milestone_stats = (
+            db.query(RoadmapMilestone.status, RoadmapMilestone.estimated_hours)
             .filter(RoadmapMilestone.roadmap_id == roadmap.id)
             .all()
         )
-        total_skills = len(all_milestones)
-        completed_skills = sum(1 for m in all_milestones if m.status == "COMPLETED")
-        completed_hours = sum(
-            m.estimated_hours for m in all_milestones if m.status == "COMPLETED"
-        )
-        total_hours = sum(m.estimated_hours for m in all_milestones)
+        total_skills = len(milestone_stats)
+        completed_skills = 0
+        completed_hours = 0.0
+        total_hours = 0.0
+        has_in_progress = False
+        for m_status, est_hrs in milestone_stats:
+            hrs = float(est_hrs or 0.0)
+            total_hours += hrs
+            if m_status == "COMPLETED":
+                completed_skills += 1
+                completed_hours += hrs
+            elif m_status == "IN_PROGRESS":
+                has_in_progress = True
 
         roadmap.total_skills = total_skills
         roadmap.completed_skills = completed_skills
@@ -259,7 +269,7 @@ class RoadmapService:
 
         if completed_skills == total_skills and total_skills > 0:
             roadmap.status = "COMPLETED"
-        elif completed_skills > 0 or any(m.status == "IN_PROGRESS" for m in all_milestones):
+        elif completed_skills > 0 or has_in_progress:
             roadmap.status = "IN_PROGRESS"
         else:
             roadmap.status = "NOT_STARTED"
@@ -274,32 +284,58 @@ class RoadmapService:
         db: Session,
         user_id: str,
         roadmap_id: str,
-    ) -> Dict[str, Any]:
-        roadmap = RoadmapService.get_roadmap_by_id(db, user_id, roadmap_id)
-        all_milestones = (
-            db.query(RoadmapMilestone)
-            .filter(RoadmapMilestone.roadmap_id == roadmap.id)
-            .all()
-        )
+    ) -> dict[str, Any]:
+        """
+        Computes roadmap progress statistics via SQL GROUP BY aggregation,
+        avoiding deserializing milestone JSON payloads.
+        """
+        roadmap_row = db.execute(
+            select(
+                LearningRoadmap.id,
+                LearningRoadmap.title,
+                LearningRoadmap.target_role,
+                LearningRoadmap.status,
+                LearningRoadmap.total_skills,
+                LearningRoadmap.completion_percentage,
+                LearningRoadmap.total_estimated_hours,
+                LearningRoadmap.completed_hours,
+            ).where(
+                LearningRoadmap.id == roadmap_id,
+                LearningRoadmap.user_id == user_id,
+            )
+        ).first()
 
-        completed = sum(1 for m in all_milestones if m.status == "COMPLETED")
-        in_progress = sum(1 for m in all_milestones if m.status == "IN_PROGRESS")
-        not_started = sum(1 for m in all_milestones if m.status == "NOT_STARTED")
+        if not roadmap_row:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Roadmap not found or access denied.",
+            )
+
+        status_counts_rows = db.execute(
+            select(RoadmapMilestone.status, func.count(RoadmapMilestone.id))
+            .where(RoadmapMilestone.roadmap_id == roadmap_row.id)
+            .group_by(RoadmapMilestone.status)
+        ).all()
+
+        counts = {s: cnt for s, cnt in status_counts_rows}
+        completed = counts.get("COMPLETED", 0)
+        in_progress = counts.get("IN_PROGRESS", 0)
+        not_started = counts.get("NOT_STARTED", 0)
 
         return {
-            "id": roadmap.id,
-            "title": roadmap.title,
-            "target_role": roadmap.target_role,
-            "status": roadmap.status,
-            "total_skills": roadmap.total_skills,
+            "id": roadmap_row.id,
+            "title": roadmap_row.title,
+            "target_role": roadmap_row.target_role,
+            "status": roadmap_row.status,
+            "total_skills": roadmap_row.total_skills,
             "completed_skills": completed,
             "in_progress_skills": in_progress,
             "not_started_skills": not_started,
-            "completion_percentage": roadmap.completion_percentage,
-            "total_estimated_hours": roadmap.total_estimated_hours,
-            "completed_hours": roadmap.completed_hours,
+            "completion_percentage": roadmap_row.completion_percentage,
+            "total_estimated_hours": roadmap_row.total_estimated_hours,
+            "completed_hours": roadmap_row.completed_hours,
             "remaining_hours": round(
-                max(0.0, roadmap.total_estimated_hours - roadmap.completed_hours), 1
+                max(0.0, roadmap_row.total_estimated_hours - roadmap_row.completed_hours), 1
             ),
         }
 

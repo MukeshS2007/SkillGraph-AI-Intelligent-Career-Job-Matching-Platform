@@ -1,6 +1,6 @@
 import re
 from datetime import datetime
-from typing import Optional
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
@@ -46,12 +46,12 @@ class UserCreate(UserBase):
 
 
 class UserUpdate(BaseModel):
-    full_name: Optional[str] = Field(None, min_length=2, max_length=150)
-    is_active: Optional[bool] = None
+    full_name: str | None = Field(None, min_length=2, max_length=150)
+    is_active: bool | None = None
 
     @field_validator("full_name")
     @classmethod
-    def clean_update_name(cls, v: Optional[str]) -> Optional[str]:
+    def clean_update_name(cls, v: str | None) -> str | None:
         if v is not None:
             cleaned = " ".join(v.strip().split())
             if len(cleaned) < 2:

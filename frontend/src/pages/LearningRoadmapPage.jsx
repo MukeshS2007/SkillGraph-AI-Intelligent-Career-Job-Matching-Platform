@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { roadmapsApi } from '../api/roadmaps';
 import { getErrorMessage } from '../api/client';
@@ -34,43 +34,82 @@ export default function LearningRoadmapPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [updatingMilestoneId, setUpdatingMilestoneId] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const activeRoadmapIdRef = useRef(null);
 
+  // Fetch roadmap list once on mount (in parallel with detail if :id is present)
   useEffect(() => {
-    async function loadRoadmaps() {
+    let isMounted = true;
+    async function initRoadmaps() {
       setIsLoading(true);
       try {
-        const list = await roadmapsApi.listRoadmaps();
-        setRoadmaps(list || []);
-
-        if (list && list.length > 0) {
-          const targetId = id || list[0].id;
-          const detail = await roadmapsApi.getRoadmap(targetId);
+        if (id) {
+          const [list, detail] = await Promise.all([
+            roadmapsApi.listRoadmaps(0, 50),
+            roadmapsApi.getRoadmap(id),
+          ]);
+          if (!isMounted) return;
+          setRoadmaps(list || []);
           setSelectedRoadmap(detail);
-          // Expand the first milestone by default
+          activeRoadmapIdRef.current = detail?.id || id;
           if (detail.milestones?.length > 0) {
             setExpandedMilestones({ [detail.milestones[0].id]: true });
           }
+        } else {
+          const list = await roadmapsApi.listRoadmaps(0, 50);
+          if (!isMounted) return;
+          setRoadmaps(list || []);
+          if (list && list.length > 0) {
+            const detail = await roadmapsApi.getRoadmap(list[0].id);
+            if (!isMounted) return;
+            setSelectedRoadmap(detail);
+            activeRoadmapIdRef.current = detail?.id || list[0].id;
+            if (detail.milestones?.length > 0) {
+              setExpandedMilestones({ [detail.milestones[0].id]: true });
+            }
+          }
         }
       } catch (err) {
-        setErrorMessage(getErrorMessage(err));
+        if (isMounted) setErrorMessage(getErrorMessage(err));
       } finally {
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     }
-    loadRoadmaps();
+    initRoadmaps();
+    return () => {
+      isMounted = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Fetch only the selected roadmap detail when :id changes
+  useEffect(() => {
+    if (!id || activeRoadmapIdRef.current === id) return;
+    let isMounted = true;
+    async function loadDetail() {
+      setIsLoading(true);
+      try {
+        const detail = await roadmapsApi.getRoadmap(id);
+        if (!isMounted) return;
+        setSelectedRoadmap(detail);
+        activeRoadmapIdRef.current = detail?.id || id;
+        if (detail.milestones?.length > 0) {
+          setExpandedMilestones({ [detail.milestones[0].id]: true });
+        }
+      } catch (err) {
+        if (isMounted) setErrorMessage(getErrorMessage(err));
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    }
+    loadDetail();
+    return () => {
+      isMounted = false;
+    };
   }, [id]);
 
-  const handleSelectRoadmap = async (roadmapId) => {
-    try {
-      setIsLoading(true);
-      const detail = await roadmapsApi.getRoadmap(roadmapId);
-      setSelectedRoadmap(detail);
-      navigate(`/roadmaps/${roadmapId}`, { replace: true });
-    } catch (err) {
-      setErrorMessage(getErrorMessage(err));
-    } finally {
-      setIsLoading(false);
-    }
+  const handleSelectRoadmap = (roadmapId) => {
+    if (roadmapId === activeRoadmapIdRef.current) return;
+    navigate(`/roadmaps/${roadmapId}`, { replace: true });
   };
 
   const toggleExpand = (milestoneId) => {
@@ -113,8 +152,17 @@ export default function LearningRoadmapPage() {
       const remaining = roadmaps.filter((r) => r.id !== selectedRoadmap.id);
       setRoadmaps(remaining);
       if (remaining.length > 0) {
-        handleSelectRoadmap(remaining[0].id);
+        const nextId = remaining[0].id;
+        activeRoadmapIdRef.current = null;
+        if (id === nextId) {
+          const detail = await roadmapsApi.getRoadmap(nextId);
+          setSelectedRoadmap(detail);
+          activeRoadmapIdRef.current = nextId;
+        } else {
+          navigate(`/roadmaps/${nextId}`, { replace: true });
+        }
       } else {
+        activeRoadmapIdRef.current = null;
         setSelectedRoadmap(null);
       }
     } catch (err) {

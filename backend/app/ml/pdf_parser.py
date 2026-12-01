@@ -1,18 +1,17 @@
 import os
 import re
-from typing import Dict, Any, Tuple
+from typing import Any
 
 try:
     import fitz  # PyMuPDF
-except (ImportError, Exception):
+except (ImportError, OSError, RuntimeError):
     try:
         import pymupdf as fitz
-    except Exception as e:
+    except (ImportError, OSError, RuntimeError):
         fitz = None
 
-from fastapi import HTTPException, status
-
 from app.core.config import settings
+from fastapi import HTTPException, status
 
 # Common PDF unicode ligatures to clean
 UNICODE_LIGATURES = {
@@ -31,6 +30,11 @@ UNICODE_LIGATURES = {
     "\u2014": "-",
     "\u00a0": " ",
 }
+
+# Precompiled translation table and regex patterns for high-speed cleaning
+_LIGATURE_TRANS = str.maketrans(UNICODE_LIGATURES)
+_CONTROL_CHARS_RE = re.compile(r"[\x01-\x08\x0b\x0c\x0e-\x1f]")
+_MULTI_NEWLINES_RE = re.compile(r"\n{3,}")
 
 
 class PDFParserError(HTTPException):
@@ -93,29 +97,24 @@ class PDFParser:
         if not raw_text:
             return ""
 
-        # Replace ligatures
-        text = raw_text
-        for lig, repl in UNICODE_LIGATURES.items():
-            text = text.replace(lig, repl)
-
-        # Strip null bytes and non-printable control characters (except \n, \t)
-        text = text.replace("\x00", "")
-        text = re.sub(r"[\x01-\x08\x0b\x0c\x0e-\x1f]", "", text)
+        # Single-pass C-level ligature & null-byte translation
+        text = raw_text.translate(_LIGATURE_TRANS).replace("\x00", "")
+        text = _CONTROL_CHARS_RE.sub("", text)
 
         # Standardize newlines
-        text = text.replace("\r\n", "\n").replace("\r", "\n")
+        if "\r" in text:
+            text = text.replace("\r\n", "\n").replace("\r", "\n")
 
         # Clean trailing/leading whitespace per line
-        cleaned_lines = [line.strip() for line in text.split("\n")]
-        text = "\n".join(cleaned_lines)
+        text = "\n".join(line.strip() for line in text.split("\n"))
 
         # Collapse more than 2 consecutive newlines into 2
-        text = re.sub(r"\n{3,}", "\n\n", text)
+        text = _MULTI_NEWLINES_RE.sub("\n\n", text)
 
         return text.strip()
 
     @staticmethod
-    def extract_text_from_bytes(file_bytes: bytes) -> Tuple[str, Dict[str, Any]]:
+    def extract_text_from_bytes(file_bytes: bytes) -> tuple[str, dict[str, Any]]:
         """
         Extracts and normalizes text from PDF bytes using PyMuPDF (fitz).
         Detects malformed, empty, and scanned PDFs.
@@ -129,10 +128,10 @@ class PDFParser:
 
         try:
             doc = fitz.open(stream=file_bytes, filetype="pdf")
-        except Exception as e:
+        except (RuntimeError, ValueError, OSError, TypeError) as e:
             raise PDFParserError(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Corrupted or malformed PDF file: {str(e)}",
+                detail=f"Corrupted or malformed PDF file: {e!s}",
             )
 
         try:
