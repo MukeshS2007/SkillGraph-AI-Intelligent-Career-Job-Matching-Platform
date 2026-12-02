@@ -5,13 +5,15 @@
 .pytest_cache
 .coverage
 htmlcov
-__pycache__
+**/__pycache__
 *.pyc
 *.pyo
 *.pyd
 .venv
+**/.venv
 env/
 venv/
+**/venv
 *.sqlite
 *.sqlite3
 skillgraph.db
