@@ -48,8 +48,9 @@ COPY --from=builder /install /usr/local
 # Copy backend source code
 COPY . /app
 
-# Ensure storage directory exists and set ownership
+# Ensure storage directory exists, strip any CRLF from entrypoint, and set ownership
 RUN mkdir -p /app/storage/resumes && \
+    sed -i 's/\r$//' /app/entrypoint.sh && \
     chown -R skillgraph:skillgraph /app && \
     chmod +x /app/entrypoint.sh
 
@@ -58,6 +59,6 @@ USER skillgraph
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD curl -f "http://localhost:${PORT:-8000}/health" || exit 1
 
 ENTRYPOINT ["/app/entrypoint.sh"]
